@@ -9,6 +9,7 @@ The Helm charts behind [w8s.cloud](https://w8s.cloud), published to
 | [`couchdb-replicated`](charts/couchdb-replicated) | A CouchDB per cluster, replicating between clusters over w8s exported Services, with a small app in front. The *CouchDB* reference architecture. |
 | [`private-inference`](charts/private-inference) | An LLM on the GPUs of one cluster, used by name from all the others over exported Services. The *Inference* reference architecture. |
 | [`w8s-vm-platform`](charts/w8s-vm-platform) | KubeVirt and CDI at pinned versions, optionally Multus and a lab StorageClass, for the VMs that cannot move to containers yet. Installed by a cluster admin. The *VMs on Kubernetes* reference architecture. |
+| [`w8s-vm-import`](charts/w8s-vm-import) | One VM from vSphere (or an exported disk) into KubeVirt with CDI: its disks and a VirtualMachine. The *Move VMs from vSphere* reference architecture. |
 
 Install the agent with the command the w8s app shows under **Clusters →
 Connect a cluster**, or see the [documentation](https://docs.w8s.cloud).

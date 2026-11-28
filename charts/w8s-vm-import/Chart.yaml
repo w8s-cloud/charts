@@ -1,0 +1,10 @@
+apiVersion: v2
+name: w8s-vm-import
+description: >-
+  Reference flow: bring one virtual machine from vSphere (or any exported
+  disk image) into KubeVirt with CDI, no migration operator. One release
+  per VM: its disks as DataVolumes, imported once, and a VirtualMachine
+  that boots from them. Needs w8s-vm-platform on the cluster.
+type: application
+version: 0.1.0
+appVersion: "1.66.1"

@@ -1,0 +1,61 @@
+{{- $vm := include "vmimport.name" . -}}
+{{- if not (has .Values.firmware (list "bios" "efi")) }}{{ fail "firmware: bios or efi" }}{{ end }}
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: {{ $vm }}
+  labels:
+    {{- include "vmimport.labels" . | nindent 4 }}
+spec:
+  runStrategy: {{ .Values.runStrategy }}
+  template:
+    metadata:
+      labels:
+        {{- include "vmimport.labels" . | nindent 8 }}
+    spec:
+      domain:
+        cpu:
+          cores: {{ .Values.cpu.cores }}
+        memory:
+          guest: {{ .Values.memory }}
+        {{- if eq .Values.firmware "efi" }}
+        firmware:
+          bootloader:
+            efi:
+              secureBoot: false
+        {{- end }}
+        devices:
+          disks:
+            {{- range $i, $d := .Values.disks }}
+            - name: {{ $d.name }}
+              {{- if eq $i 0 }}
+              bootOrder: 1
+              {{- end }}
+              disk:
+                bus: {{ $.Values.diskBus }}
+            {{- end }}
+          interfaces:
+            - name: default
+              model: {{ .Values.nicModel }}
+              {{- with .Values.macAddress }}
+              macAddress: {{ . | quote }}
+              {{- end }}
+              {{- if eq .Values.network "pod" }}
+              masquerade: {}
+              {{- else }}
+              bridge: {}
+              {{- end }}
+      networks:
+        - name: default
+          {{- if eq .Values.network "pod" }}
+          pod: {}
+          {{- else }}
+          multus:
+            networkName: {{ .Values.network }}
+          {{- end }}
+      volumes:
+        {{- range .Values.disks }}
+        - name: {{ .name }}
+          dataVolume:
+            name: {{ $vm }}-{{ .name }}
+        {{- end }}
