@@ -1,0 +1,61 @@
+# One release per VM. The release name is the VM's name unless `name` is set.
+name: ""
+
+# Where the disks come from: vddk (straight from vCenter, the VM powered
+# off) or http (a disk image you exported, as qcow2 or raw, optionally .gz
+# or .xz; convert a .vmdk first: qemu-img convert -O qcow2 in.vmdk out.qcow2).
+source: http
+
+vddk:
+  # https://vcenter.example.com/sdk
+  url: ""
+  # The VM's BIOS UUID (vSphere: config.uuid; RVTools: "VM UUID").
+  uuid: ""
+  # The SHA-1 thumbprint of vCenter's certificate, AA:BB:...
+  thumbprint: ""
+  # A Secret in the release's namespace with keys accessKeyId (user) and
+  # secretKey (password) of a read-only vCenter account. Never in values.
+  secretName: ""
+  # An image holding VMware's VDDK, which you build: VMware's licence does
+  # not let us ship it. Required for source: vddk.
+  initImageURL: ""
+
+# The VM's disks, boot disk first.
+#   size:        at least the virtual disk's provisioned size
+#   backingFile: vddk only, "[datastore] vm/vm.vmdk"
+#   url:         http only
+disks: []
+#  - name: root
+#    size: 40Gi
+#    backingFile: "[datastore1] journal/journal.vmdk"
+#    url: https://files.example.com/journal-disk1.vmdk
+
+# Leave empty for the cluster's default StorageClass.
+storageClassName: ""
+
+cpu:
+  cores: 2
+memory: 4Gi
+
+# bios or efi: what the VM booted with in vSphere.
+firmware: bios
+
+# sata and e1000e boot a guest that has no virtio drivers, which is most
+# VMware guests (Windows always, many RHEL initramfs images). Switch to
+# virtio after installing its drivers in the guest: it is faster.
+diskBus: sata
+nicModel: e1000e
+
+# pod: the pod network, masqueraded; publish it with an HTTPRoute like any
+# Service. Or the name of a Multus NetworkAttachmentDefinition, so the VM
+# keeps its address on its VLAN (w8s-vm-platform's multus.enabled).
+network: pod
+macAddress: ""
+
+# Halted: imported, not started, so you check it first. Always: start it.
+runStrategy: Halted
+
+# Ports for the Service in front of the VM (network: pod only).
+ports: []
+#  - name: http
+#    port: 80

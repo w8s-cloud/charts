@@ -1,0 +1,18 @@
+{{- if and .Values.ports (eq .Values.network "pod") }}
+{{- $vm := include "vmimport.name" . -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $vm }}
+  labels:
+    {{- include "vmimport.labels" . | nindent 4 }}
+spec:
+  selector:
+    w8s.cloud/vm: {{ $vm }}
+  ports:
+    {{- range .Values.ports }}
+    - name: {{ .name }}
+      port: {{ .port }}
+      targetPort: {{ default .port .targetPort }}
+    {{- end }}
+{{- end }}

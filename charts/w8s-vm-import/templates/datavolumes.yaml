@@ -1,0 +1,47 @@
+{{- $vm := include "vmimport.name" . -}}
+{{- if not .Values.disks }}{{ fail "disks: list the VM's disks, boot disk first" }}{{ end }}
+{{- if not (has .Values.source (list "vddk" "http")) }}{{ fail "source: vddk or http" }}{{ end }}
+{{- if eq .Values.source "vddk" }}
+{{- range $k := list "url" "uuid" "thumbprint" "secretName" "initImageURL" }}
+{{- if not (index $.Values.vddk $k) }}{{ fail (printf "vddk.%s is required for source: vddk" $k) }}{{ end }}
+{{- end }}
+{{- end }}
+{{- range $i, $d := .Values.disks }}
+{{- if not $d.name }}{{ fail (printf "disks[%d].name is required" $i) }}{{ end }}
+{{- if not $d.size }}{{ fail (printf "disks[%d].size is required" $i) }}{{ end }}
+---
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataVolume
+metadata:
+  name: {{ $vm }}-{{ $d.name }}
+  labels:
+    {{- include "vmimport.labels" $ | nindent 4 }}
+  annotations:
+    # The imported disk is the VM's data: an upgrade or uninstall keeps it.
+    helm.sh/resource-policy: keep
+    # Keep the DataVolume after import, so the VM's volume refers to it.
+    cdi.kubevirt.io/storage.deleteAfterCompletion: "false"
+spec:
+  source:
+    {{- if eq $.Values.source "vddk" }}
+    {{- if not $d.backingFile }}{{ fail (printf "disks[%d].backingFile is required for source: vddk" $i) }}{{ end }}
+    vddk:
+      url: {{ $.Values.vddk.url | quote }}
+      uuid: {{ $.Values.vddk.uuid | quote }}
+      backingFile: {{ $d.backingFile | quote }}
+      thumbprint: {{ $.Values.vddk.thumbprint | quote }}
+      secretRef: {{ $.Values.vddk.secretName | quote }}
+      initImageURL: {{ $.Values.vddk.initImageURL | quote }}
+    {{- else }}
+    {{- if not $d.url }}{{ fail (printf "disks[%d].url is required for source: http" $i) }}{{ end }}
+    http:
+      url: {{ $d.url | quote }}
+    {{- end }}
+  storage:
+    {{- with $.Values.storageClassName }}
+    storageClassName: {{ . }}
+    {{- end }}
+    resources:
+      requests:
+        storage: {{ $d.size }}
+{{- end }}
