@@ -24,7 +24,7 @@ image:
   # moves this forward - keep this in step with Chart.yaml's version by
   # hand (ops/release-public publishes the image under this same tag,
   # from the hub's CI registry where ops/deploy-hub/hub-images tagged it).
-  tag: "0.46.13"
+  tag: "0.46.14"
   # The image's content digest (sha256:...). Empty in the source chart;
   # the published chart has it filled in for every chart version when the
   # chart is packaged (k8s/pin-images.sh), so a chart version
@@ -175,6 +175,19 @@ manage:
 #     namespaces: []      where apps may go; empty is any
 #     chartSources: []    URL prefixes charts may come from; empty is any
 #                         https/oci/repo reference
+#     vms: false          KubeVirt virtual machines in an app's chart: create
+#                         VirtualMachines, DataVolumes, instance types and
+#                         preferences, start/stop/restart VMs, read their
+#                         instances. Off in every profile. KubeVirt (and CDI,
+#                         for DataVolumes) must already be installed; the
+#                         chart does not install them. No cross-namespace
+#                         volume clones (datavolumes/source is not granted)
+#     vmPlatform: false   install the VM platform (the w8s-vm-platform chart:
+#                         KubeVirt, CDI) as an app. WARNING: binds the agent's
+#                         ServiceAccount to cluster-admin, and every app
+#                         install then runs with it, not only that chart. Off
+#                         in every profile; the alternative is a cluster admin
+#                         running `helm install` for the platform once
 #   ci: true              CI builds in w8s-ci
 #   tunnels:
 #     mode: internalRoutesOnly   `wctl tunnel` to internal routes' backends
@@ -499,7 +512,7 @@ relay:
     # Same registry and reasoning as image.repository above.
     repository: oci.w8s.cloud/w8s/w8s-relay
     # Same as image.tag above: the chart's own version.
-    tag: "0.46.13"
+    tag: "0.46.14"
     # Same as image.digest and image.pullPolicy above.
     digest: "" # pin: relay.image
     pullPolicy: ""
@@ -729,7 +742,7 @@ scanner:
     # own version and pinned by digest when the chart is packaged, like
     # image and relay.image.
     repository: oci.w8s.cloud/w8s/w8s-clusterscan
-    tag: "0.46.13"
+    tag: "0.46.14"
     digest: "" # pin: scanner.image
     pullPolicy: ""
 
@@ -745,7 +758,7 @@ shell:
     # release as the chart's own version and pinned by digest when the
     # chart is packaged, like image and relay.image.
     repository: oci.w8s.cloud/w8s/wctl-shell
-    tag: "0.46.13"
+    tag: "0.46.14"
     digest: "" # pin: shell.image
     pullPolicy: ""
   # The hub API wctl in the terminal talks to; it reaches this cluster

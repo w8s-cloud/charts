@@ -231,7 +231,7 @@ rules:
     resources: ["appinstallations/status"]
     verbs: ["get", "patch", "update"]
   {{- if not $appNs }}
-  {{- include "w8s-agent.appRules" (dict "rw" $rw) | nindent 2 }}
+  {{- include "w8s-agent.appRules" (dict "rw" $rw "vms" $caps.apps.vms) | nindent 2 }}
   {{- end }}
   {{- end }}
   {{- if not $writeNs }}
@@ -432,6 +432,29 @@ subjects:
     namespace: {{ $.Release.Namespace }}
 {{- end }}
 {{- end }}
+{{- if and $caps.apps.enabled $caps.apps.vmPlatform }}
+---
+# capabilities.apps.vmPlatform: the agent's ServiceAccount is cluster-admin,
+# so an app install can be the VM platform (w8s-vm-platform: KubeVirt and
+# CDI operators, their CRDs, ClusterRoles they bind, a PriorityClass,
+# namespaces, optionally Multus in kube-system and a StorageClass). Those
+# ClusterRoles need `escalate` and `bind`, which is cluster-admin in all
+# but name, so the chart binds the real thing rather than a list that
+# implies less. Every app install then runs with it, not only that chart.
+# Off in every profile.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "w8s-agent.fullname" . }}-vm-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "w8s-agent.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
 {{- if and $caps.apps.enabled $appNs }}
 ---
 # capabilities.apps, only where apps.namespaces says.
@@ -440,7 +463,7 @@ kind: ClusterRole
 metadata:
   name: {{ include "w8s-agent.fullname" . }}-apps
 rules:
-  {{- include "w8s-agent.appRules" (dict "rw" $rw) | nindent 2 }}
+  {{- include "w8s-agent.appRules" (dict "rw" $rw "vms" $caps.apps.vms) | nindent 2 }}
 {{- range $ns := $appNs }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

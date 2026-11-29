@@ -13,6 +13,11 @@ least to most. `capabilities` set by hand is applied on top, key by key.
            namespaces, CI, internal-route tunnels
   admin    every feature, cluster-wide (the default: what 0.16 and earlier
            could already do, less what 0.16 took away for good)
+
+apps.vms (KubeVirt virtual machines in an app's chart) and
+apps.vmPlatform (installing the VM platform itself, as cluster-admin) are
+off in every profile: they are not the main path, and only
+`capabilities.apps.vms` and `capabilities.apps.vmPlatform` turn them on.
 */}}
 {{- define "w8s-agent.profiles" -}}
 connect:
@@ -21,7 +26,7 @@ connect:
   exec: false
   shell: false
   kubectl: {enabled: false}
-  apps: {enabled: false}
+  apps: {enabled: false, vms: false, vmPlatform: false}
   ci: false
   tunnels: {mode: "off"}
   selfUpgrade: {mode: "off"}
@@ -31,7 +36,7 @@ observe:
   exec: false
   shell: false
   kubectl: {enabled: false}
-  apps: {enabled: false}
+  apps: {enabled: false, vms: false, vmPlatform: false}
   ci: false
   tunnels: {mode: "off"}
   selfUpgrade: {mode: "off"}
@@ -41,7 +46,7 @@ manage:
   exec: true
   shell: true
   kubectl: {enabled: true}
-  apps: {enabled: true}
+  apps: {enabled: true, vms: false, vmPlatform: false}
   ci: true
   tunnels: {mode: internalRoutesOnly}
   selfUpgrade: {mode: "off"}
@@ -51,7 +56,7 @@ relay:
   exec: false
   shell: false
   kubectl: {enabled: false}
-  apps: {enabled: false}
+  apps: {enabled: false, vms: false, vmPlatform: false}
   ci: false
   tunnels: {mode: "off"}
   selfUpgrade: {mode: "off"}
@@ -61,7 +66,7 @@ admin:
   exec: true
   shell: true
   kubectl: {enabled: true}
-  apps: {enabled: true}
+  apps: {enabled: true, vms: false, vmPlatform: false}
   ci: true
   tunnels: {mode: internalRoutesOnly}
   selfUpgrade: {mode: "off"}
@@ -175,7 +180,7 @@ What an app's Helm release writes (the kinds the charts the hub offers
 contain), and Secrets, where Helm keeps its releases. Jobs since 0.46.11:
 a database migration or first-start setup (Plane, Gitea, Zitadel) is a
 Job in most charts; its pods pass the same admission policy as a
-Deployment's.
+Deployment's. With .vms (capabilities.apps.vms), w8s-agent.vmRules too.
 */}}
 {{- define "w8s-agent.appRules" -}}
 - apiGroups: [""]
@@ -196,6 +201,37 @@ Deployment's.
 - apiGroups: ["gateway.networking.k8s.io"]
   resources: ["httproutes"]
   verbs: {{ toJson .rw }}
+{{- if .vms }}
+{{ include "w8s-agent.vmRules" . }}
+{{- end }}
+{{- end }}
+{{/*
+capabilities.apps.vms: the KubeVirt kinds an app's chart may hold, with
+the verbs of every other app kind (KubeVirt and CDI must be installed in
+the cluster; the chart does not install them). Namespaced kinds only,
+so the per-namespace binding keeps them in apps.namespaces. Start, stop
+and restart are PUTs on KubeVirt's subresource API (`update`). Running
+VMs (VirtualMachineInstances) are read for status, never written.
+Not granted: datavolumes/source (CDI's permission to clone a volume
+from another namespace), and the console, VNC, port-forward, migrate and
+hot-plug subresources.
+*/}}
+{{- define "w8s-agent.vmRules" -}}
+- apiGroups: ["kubevirt.io"]
+  resources: ["virtualmachines"]
+  verbs: {{ toJson .rw }}
+- apiGroups: ["kubevirt.io"]
+  resources: ["virtualmachineinstances"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["cdi.kubevirt.io"]
+  resources: ["datavolumes"]
+  verbs: {{ toJson .rw }}
+- apiGroups: ["instancetype.kubevirt.io"]
+  resources: ["virtualmachineinstancetypes", "virtualmachinepreferences"]
+  verbs: {{ toJson .rw }}
+- apiGroups: ["subresources.kubevirt.io"]
+  resources: ["virtualmachines/start", "virtualmachines/stop", "virtualmachines/restart"]
+  verbs: ["update"]
 {{- end }}
 {{/*
 CI builds in w8s-ci: the registry and its Service, claim and credentials,

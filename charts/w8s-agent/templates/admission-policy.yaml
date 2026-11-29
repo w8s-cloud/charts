@@ -23,6 +23,10 @@ change it (it has no admission write).
   - no pod, and no workload template, that is privileged, uses the host's
     network, PID or IPC namespace, a hostPath volume or a hostPort, or adds
     a capability beyond Pod Security baseline's
+  - with capabilities.apps.vms on: no VirtualMachine with a hostDisk
+    volume, host devices or GPUs passed through, and no DataVolume (or a
+    VirtualMachine's dataVolumeTemplates) cloned from a volume, snapshot
+    or DataSource in another namespace
 
 Absent request fields (subResource, namespace, name) are absent, not
 empty, in CEL - hence the has() guards. Exec (CONNECT) is not matched: the pod shell is a feature, governed by
@@ -61,6 +65,25 @@ spec:
         variables.podSpec == null ? [] :
         (has(variables.podSpec.containers) ? variables.podSpec.containers : []) +
         (has(variables.podSpec.initContainers) ? variables.podSpec.initContainers : [])
+    {{- if $caps.apps.vms }}
+    # capabilities.apps.vms. A VirtualMachine is not a pod spec: KubeVirt
+    # makes its pod, as itself, so the pod checks above never see it.
+    - name: vmSpec
+      expression: >-
+        request.operation == 'DELETE' || (has(request.subResource) && request.subResource != '') ? null :
+        request.resource.group == 'kubevirt.io' && request.resource.resource == 'virtualmachines'
+          && has(object.spec.template) && has(object.spec.template.spec) ? object.spec.template.spec :
+        null
+    - name: volumeSources
+      expression: >-
+        request.operation == 'DELETE' || (has(request.subResource) && request.subResource != '') ? [] :
+        request.resource.group == 'cdi.kubevirt.io' && request.resource.resource == 'datavolumes'
+          && has(object.spec) ? [object.spec] :
+        request.resource.group == 'kubevirt.io' && request.resource.resource == 'virtualmachines'
+          && has(object.spec.dataVolumeTemplates) ?
+          object.spec.dataVolumeTemplates.filter(t, has(t.spec)).map(t, t.spec) :
+        []
+    {{- end }}
   validations:
     - expression: >-
         !(request.resource.group in ['admissionregistration.k8s.io', 'apiextensions.k8s.io', 'certificates.k8s.io'])
@@ -99,6 +122,21 @@ spec:
             c.securityContext.capabilities.add.exists(a, !(a in ['AUDIT_WRITE', 'CHOWN', 'DAC_OVERRIDE', 'FOWNER',
               'FSETID', 'KILL', 'MKNOD', 'NET_BIND_SERVICE', 'SETFCAP', 'SETGID', 'SETPCAP', 'SETUID', 'SYS_CHROOT']))))
       message: "the w8s agent may not create a privileged container, a hostPort, or add capabilities beyond Pod Security baseline"
+    {{- if $caps.apps.vms }}
+    - expression: >-
+        variables.vmSpec == null || (
+          !(has(variables.vmSpec.volumes) && variables.vmSpec.volumes.exists(v, has(v.hostDisk))) &&
+          !(has(variables.vmSpec.domain) && has(variables.vmSpec.domain.devices) &&
+            ((has(variables.vmSpec.domain.devices.hostDevices) && size(variables.vmSpec.domain.devices.hostDevices) > 0) ||
+             (has(variables.vmSpec.domain.devices.gpus) && size(variables.vmSpec.domain.devices.gpus) > 0))))
+      message: "the w8s agent may not create a VirtualMachine with a hostDisk volume, host devices or GPUs"
+    - expression: >-
+        variables.volumeSources.all(s,
+          !(has(s.source) && has(s.source.pvc) && has(s.source.pvc.namespace) && s.source.pvc.namespace != request.namespace) &&
+          !(has(s.source) && has(s.source.snapshot) && has(s.source.snapshot.namespace) && s.source.snapshot.namespace != request.namespace) &&
+          !(has(s.sourceRef) && has(s.sourceRef.namespace) && s.sourceRef.namespace != request.namespace))
+      message: "the w8s agent may not create a DataVolume from another namespace's volume, snapshot or DataSource"
+    {{- end }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
