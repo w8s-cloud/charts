@@ -11,12 +11,18 @@ systems, systems close to their end. Give every VM it runs an exit date.
 
 ## Who installs it
 
-**A cluster admin, with `helm install`.** It brings two operators, their
-CRDs, cluster roles and a PriorityClass, which a w8s app install refuses
-today (app installs may create only Deployments, StatefulSets, Services,
-ConfigMaps, Secrets, PVCs, ServiceAccounts, NetworkPolicies, HTTPRoutes,
-ServiceExports and Jobs). Installing it from w8s needs a permission for
-platform charts that is not decided yet; until then:
+**A cluster admin.** It brings two operators, their CRDs, cluster roles
+and a PriorityClass, which an ordinary w8s app install refuses (app
+installs may create only Deployments, StatefulSets, Services, ConfigMaps,
+Secrets, PVCs, ServiceAccounts, NetworkPolicies, HTTPRoutes,
+ServiceExports and Jobs). Two ways:
+
+- **From the w8s catalog** (*VMs on Kubernetes*), on a cluster whose
+  agent (0.46.14 or later) has `capabilities.apps.vmPlatform=true`. That
+  binds the agent's ServiceAccount to `cluster-admin`, and every app
+  install on the cluster then runs with it, not only this chart. It is
+  off in every profile.
+- **With `helm install`**, as a cluster admin:
 
 ```sh
 helm install vm-platform oci://oci.w8s.cloud/charts/w8s-vm-platform \
@@ -153,10 +159,10 @@ uninstall can never take the VMs' disks with it. To remove the platform:
 4. `kubectl delete crd kubevirts.kubevirt.io cdis.cdi.kubevirt.io`
    (and `network-attachment-definitions.k8s.cni.cncf.io` with Multus).
 
-## Installing it from w8s: what a permission would need
+## What the installer must be allowed
 
-The objects this chart renders, by scope. A w8s permission for platform
-charts would have to allow creating, updating and deleting these:
+The objects this chart renders, by scope. Whoever installs it, a person
+or the w8s agent, creates, updates and deletes these:
 
 - **Cluster-scoped:** `Namespace` (`kubevirt`, `cdi`; `local-path-storage`),
   `CustomResourceDefinition` (`kubevirts.kubevirt.io`,
