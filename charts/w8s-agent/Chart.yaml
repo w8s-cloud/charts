@@ -548,7 +548,10 @@ type: application
 # 0.47.0: released with hub chart 0.47.0. No change to the agent chart
 # itself; it moves with the hub's version. Deploying a GitOps entry goes
 # through the agent's existing person proxy, as the person.
-version: 0.47.0
+#
+# 0.47.1: released with hub chart 0.47.1. No change to the agent chart
+# itself.
+version: 0.47.1
 # The agent binary's own version. Unchanged here: 0.5.0 is a chart-only
 # change, and the deployed image tag comes from values.yaml's image.tag
 # anyway, not from this field.
