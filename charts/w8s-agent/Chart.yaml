@@ -565,7 +565,10 @@ type: application
 #
 # 0.48.1: released with hub chart 0.48.1. No change to the agent chart
 # itself.
-version: 0.48.1
+#
+# 0.48.2: released with hub chart 0.48.2. No change to the agent chart
+# itself.
+version: 0.48.2
 # The agent binary's own version. Unchanged here: 0.5.0 is a chart-only
 # change, and the deployed image tag comes from values.yaml's image.tag
 # anyway, not from this field.
