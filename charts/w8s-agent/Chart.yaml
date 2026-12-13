@@ -557,7 +557,12 @@ type: application
 #
 # 0.47.3: released with hub chart 0.47.3. No change to the agent chart
 # itself.
-version: 0.47.3
+#
+# 0.48.0: the agent can run more than one cloudflared tunnel, one per
+# Cloudflare account it serves (a `connector` on the tunnel request), and
+# removes one on the hub's RemoveCloudflareConnector. The hub does not
+# use either yet.
+version: 0.48.0
 # The agent binary's own version. Unchanged here: 0.5.0 is a chart-only
 # change, and the deployed image tag comes from values.yaml's image.tag
 # anyway, not from this field.
