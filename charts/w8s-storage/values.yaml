@@ -1,0 +1,197 @@
+# Install once per cluster, as a cluster admin, into a namespace of its
+# own whose Pod Security level is `privileged` (README.md, "Install").
+# Before the first install every storage node needs the Talos `drbd`
+# system extension and the kernel modules below loaded by its machine
+# config (README.md, "Talos machine config"): a chart cannot do that.
+
+# Talos Linux: DRBD and every other kernel module come from the host (the
+# siderolabs/drbd extension and machine.kernel.modules), so the operator's
+# module loader and its systemd hooks are removed from the satellites, and
+# LVM keeps its metadata backups under /var/etc/lvm (/etc is read-only).
+# Exactly what the Piraeus Talos guide applies. Leave on: w8s On-prem runs
+# Talos. Off only to try the chart on another distribution, where the
+# operator then builds or loads DRBD itself.
+talos: true
+
+# Refuse to render when the release namespace exists and its
+# pod-security.kubernetes.io/enforce label is not `privileged`: Talos
+# enforces `baseline` everywhere else, which refuses the satellites, the
+# CSI node and the NFS server, and the install would hang instead of
+# failing. Turn off only on a cluster without Pod Security admission.
+checkPodSecurity: true
+
+# Where Piraeus runs: the satellite, CSI node, NFS server and HA
+# controller on each selected node. A node not selected cannot mount a w8s
+# volume at all. Default: every node that schedules ordinary pods, that is
+# all workers (and the control planes too, on a cluster that schedules
+# workloads on them). Control-plane nodes with their NoSchedule taint are
+# left out unless `tolerations` tolerates it.
+nodeSelector: {}
+tolerations: []
+
+storage:
+  # Which of those nodes hold data. The rest run diskless: their pods read
+  # and write over the network from the replicas. Default: all of them.
+  # Example: {node.w8s.cloud/storage: "true"}, after labelling the nodes.
+  nodeSelector: {}
+
+  # The LINSTOR storage pool every StorageClass below uses.
+  poolName: w8s
+
+  # lvm-thin   LVM thin pool on `devices`, created by LINSTOR on first
+  #            start (VG linstor_<poolName>, thin LV <poolName>). Production.
+  # file-thin  sparse files in `fileThin.directory` on the node's EPHEMERAL
+  #            partition, through loop devices. Labs and tests only: slower,
+  #            and it shares the disk with the OS, images and logs.
+  type: lvm-thin
+
+  # Raw block devices for lvm-thin, the same path on every storage node.
+  # They must be empty: LINSTOR will pvcreate them. Never the Talos system
+  # disk. Left empty, nothing is touched: the pool is registered once you
+  # create VG linstor_<poolName> with thin LV <poolName> yourself. Use stable names where node naming can change, such as
+  # /dev/disk/by-id/nvme-..., which differ per node: then give each node its
+  # own LinstorSatelliteConfiguration (README.md, "Devices per node").
+  devices: []
+  #  - /dev/nvme1n1
+
+  fileThin:
+    directory: /var/lib/linstor-pools/w8s
+
+# Copies of every volume of the replicated classes (w8s-rwo, w8s-rwx). 2
+# is the recommendation: DRBD keeps quorum with a diskless tiebreaker that
+# LINSTOR places on a third node, so a 3-node cluster survives one node.
+# 3 copies costs a third more disk and write bandwidth. 1 is for single-node
+# labs only: no copy survives the loss of its node, and w8s-rwx must then be
+# off (the render refuses it: an NFS export needs DRBD quorum).
+replicas: 2
+
+storageClasses:
+  # Name of the class marked as the cluster's default, or "" for none.
+  default: w8s-rwo
+  # ext4 (LINSTOR CSI's default) or xfs.
+  fsType: ext4
+  reclaimPolicy: Delete
+
+  rwo:
+    enabled: true
+    name: w8s-rwo
+  # ReadWriteMany through LINSTOR CSI's NFS exports: one NFS-Ganesha per
+  # volume, on a node with a replica, moved by DRBD Reactor when that node
+  # fails. Highly available only with replicas >= 2 and 3 or more nodes.
+  # Off also removes the NFS server DaemonSet from every node.
+  rwx:
+    enabled: true
+    name: w8s-rwx
+  # One copy, kept on the node where its pod runs (no remote access): for
+  # workloads that replicate themselves, such as a database cluster with
+  # its own replication. The pod cannot move off that node while the
+  # volume lives there.
+  rwoSingle:
+    enabled: false
+    name: w8s-rwo-1
+
+# A VolumeSnapshotClass (LINSTOR thin snapshots). Rendered only when the
+# cluster serves snapshot.storage.k8s.io/v1, that is when the external
+# snapshotter's CRDs and snapshot-controller are installed (not part of
+# this chart).
+snapshotClass:
+  enabled: true
+  name: w8s-snapshot
+  default: true
+
+# HTTPS with client certificates on the LINSTOR API (port 3371), so that
+# only Piraeus's own components can drive the storage. Without it, any pod
+# that reaches linstor-controller:3370 can create and delete volumes. The
+# chart creates a CA and two certificates once (Helm `lookup`, kept on
+# uninstall); nothing secret is in values. Needs an install through Helm
+# itself (helm, or a controller that runs Helm such as Flux), not
+# `helm template | kubectl apply`, which would make new keys every time.
+apiTLS:
+  enabled: true
+
+# DRBD replication and the satellite on the host network, not the pod
+# network. Lower overhead (no Cilium datapath on the replication path), and
+# replication keeps running while a satellite pod is replaced (operator
+# upgrades): on the pod network a satellite rollout cuts its node's DRBD
+# connections. The nodes must reach each other on TCP 3366 (satellite) and
+# 7000-7999 (DRBD). Switching back to the pod network later needs every
+# node rebooted (README.md).
+satellite:
+  hostNetwork: true
+
+# Requests are what the scheduler reserves; limits cap memory only.
+# No CPU limits: throttling LINSTOR's JVMs slows recovery when it matters,
+# and the data path (DRBD) runs in the kernel, outside any of these.
+# README.md, "What it costs per node", has the totals. The operator's own
+# are under piraeus.operator.resources. Keys are container names in
+# upstream's pod templates: a name that does not exist there would
+# add an empty container and break the pod.
+resources:
+  controller:
+    linstor-controller:
+      requests: {cpu: 50m, memory: 384Mi}
+      limits: {memory: 1Gi}
+  satellite:
+    linstor-satellite:
+      requests: {cpu: 50m, memory: 256Mi}
+      limits: {memory: 768Mi}
+    drbd-reactor:
+      requests: {cpu: 5m, memory: 16Mi}
+      limits: {memory: 64Mi}
+  csiController:
+    linstor-csi:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 256Mi}
+    csi-attacher: &sidecar
+      requests: {cpu: 5m, memory: 24Mi}
+      limits: {memory: 128Mi}
+    csi-provisioner: *sidecar
+    csi-snapshotter: *sidecar
+    csi-resizer: *sidecar
+    csi-livenessprobe: &probe
+      requests: {cpu: 5m, memory: 16Mi}
+      limits: {memory: 64Mi}
+  csiNode:
+    linstor-csi:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 256Mi}
+    csi-node-driver-registrar: *probe
+    csi-livenessprobe: *probe
+  haController:
+    ha-controller:
+      requests: {cpu: 5m, memory: 24Mi}
+      limits: {memory: 128Mi}
+  affinityController:
+    linstor-affinity-controller:
+      requests: {cpu: 5m, memory: 32Mi}
+      limits: {memory: 128Mi}
+  # systemd, DRBD Reactor and one NFS-Ganesha per RWX volume active on the
+  # node. Ganesha's caches grow with open files: raise the limit for many
+  # or busy RWX volumes.
+  nfsServer:
+    nfs-server:
+      requests: {cpu: 20m, memory: 96Mi}
+      limits: {memory: 1Gi}
+
+# The Piraeus Operator's own chart (the dependency in Chart.yaml).
+piraeus:
+  # Fixed names, whatever the release is called.
+  fullnameOverride: piraeus-operator
+  # The CRDs come from this chart's crds/ (Chart.yaml says why).
+  installCRDs: false
+  operator:
+    image:
+      repository: quay.io/piraeusdatastore/piraeus-operator
+      tag: v2.12.1
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {memory: 256Mi}
+  # The operator's admission webhook validates LinstorClusters,
+  # LinstorSatelliteConfigurations and every StorageClass in the cluster.
+  # Upstream fails closed, which in a single release refuses this chart's
+  # own LinstorCluster and StorageClasses while the operator is still
+  # starting, and blocks every StorageClass change in the cluster whenever
+  # the operator is down. Ignore: validation still runs whenever the
+  # operator answers.
+  webhook:
+    failurePolicy: Ignore

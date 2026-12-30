@@ -1,0 +1,41 @@
+apiVersion: v2
+name: w8s-storage
+description: >-
+  Reference platform: Piraeus Datastore (LINSTOR and DRBD) at pinned
+  versions, hyperconverged on the servers' own NVMe, for w8s On-prem on
+  Talos Linux. Replicated block volumes (ReadWriteOnce) and, through
+  LINSTOR CSI's highly available NFS exports, ReadWriteMany out of the
+  box. Installed by a cluster admin: it brings an operator, CRDs and
+  privileged per-node agents.
+type: application
+version: 0.1.0
+# Piraeus Operator, the version that decides every other image (LINSTOR
+# 1.35.3, LINSTOR CSI 1.13.2, DRBD Reactor 1.12.0, ...; README.md).
+appVersion: "2.12.1"
+# The operator refuses Kubernetes older than 1.30 (Piraeus 2.12.0 notes).
+kubeVersion: ">=1.30.0-0"
+home: https://w8s.cloud
+sources:
+  - https://github.com/w8s-cloud/charts
+  - https://github.com/piraeusdatastore/piraeus-operator
+maintainers:
+  - name: w3t
+    url: https://w8s.cloud
+keywords:
+  - storage
+  - drbd
+  - linstor
+  - piraeus
+  - talos
+
+dependencies:
+  # The Piraeus Operator's own chart, pinned. Its CRDs are NOT installed
+  # from it (installCRDs stays false): they are in this chart's crds/, cut
+  # byte for byte from this version (test/check.sh compares them), because
+  # Helm must create a CRD before the LinstorCluster that uses it, which
+  # only crds/ does. Published as
+  # oci://ghcr.io/piraeusdatastore/piraeus-operator/piraeus:2.12.1,
+  # manifest sha256:420dc18bd57faed1f10ac2ec5f1fb88399b8b4753e4ff0f3cb157090276a4e4c.
+  - name: piraeus
+    version: "2.12.1"
+    repository: "oci://ghcr.io/piraeusdatastore/piraeus-operator"

@@ -1,0 +1,54 @@
+{{- include "w8ss.validate" . }}
+{{- $r := .Values.resources }}
+# The one LinstorCluster of the cluster: the operator deploys the LINSTOR
+# controller, CSI driver, HA controller, affinity controller and (for
+# RWX) the NFS servers from it, in this release's namespace.
+apiVersion: piraeus.io/v1
+kind: LinstorCluster
+metadata:
+  name: linstorcluster
+  labels:
+    {{- include "w8ss.labels" . | nindent 4 }}
+  annotations:
+    # Deleting this removes LINSTOR from the cluster while volumes may
+    # still be in use. helm uninstall leaves it; README.md, "Uninstall".
+    helm.sh/resource-policy: keep
+spec:
+  {{- with .Values.nodeSelector }}
+  nodeSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.tolerations }}
+  tolerations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- if .Values.apiTLS.enabled }}
+  apiTLS:
+    apiSecretName: w8s-storage-linstor-api-tls
+    clientSecretName: w8s-storage-linstor-client-tls
+    csiControllerSecretName: w8s-storage-linstor-client-tls
+    csiNodeSecretName: w8s-storage-linstor-client-tls
+    affinityControllerSecretName: w8s-storage-linstor-client-tls
+    nfsServerSecretName: w8s-storage-linstor-client-tls
+  {{- end }}
+  controller:
+    enabled: true
+    {{- include "w8ss.resourcesTemplate" $r.controller | nindent 4 }}
+  csiController:
+    enabled: true
+    {{- include "w8ss.resourcesTemplate" $r.csiController | nindent 4 }}
+  csiNode:
+    enabled: true
+    {{- include "w8ss.resourcesTemplate" $r.csiNode | nindent 4 }}
+  highAvailabilityController:
+    enabled: true
+    {{- include "w8ss.resourcesTemplate" $r.haController | nindent 4 }}
+  affinityController:
+    enabled: true
+    {{- include "w8ss.resourcesTemplate" $r.affinityController | nindent 4 }}
+  nfsServer:
+    # The NFS server DaemonSet exists only for RWX.
+    enabled: {{ .Values.storageClasses.rwx.enabled }}
+    {{- if .Values.storageClasses.rwx.enabled }}
+    {{- include "w8ss.resourcesTemplate" $r.nfsServer | nindent 4 }}
+    {{- end }}

@@ -1,0 +1,28 @@
+Piraeus Operator v2.12.1 is installing in {{ .Release.Namespace }}; it then
+deploys LINSTOR, the CSI driver{{ if .Values.storageClasses.rwx.enabled }} and the NFS servers{{ end }}. Wait for:
+
+  kubectl wait linstorcluster/linstorcluster --for=condition=Available --timeout=15m
+  kubectl -n {{ .Release.Namespace }} get linstorsatellites
+  kubectl -n {{ .Release.Namespace }} exec deploy/linstor-controller -- linstor storage-pool list
+
+Satellites crash-loop until each node has the Talos drbd extension and the
+kernel modules from README.md ("Talos machine config").
+{{- if and (eq .Values.storage.type "lvm-thin") (not .Values.storage.devices) }}
+
+storage.devices is empty: the pool "{{ .Values.storage.poolName }}" appears only on nodes where
+VG linstor_{{ .Values.storage.poolName }} with thin LV {{ .Values.storage.poolName }} already exists.
+{{- end }}
+{{- if eq .Values.storage.type "file-thin" }}
+
+Storage: file-thin under {{ .Values.storage.fileThin.directory }}. Lab only.
+{{- end }}
+{{- if lt (int .Values.replicas) 2 }}
+
+replicas={{ .Values.replicas }}: no volume survives the loss of its node. Lab only.
+{{- end }}
+
+StorageClasses:{{ if .Values.storageClasses.rwo.enabled }} {{ .Values.storageClasses.rwo.name }}{{ end }}{{ if .Values.storageClasses.rwx.enabled }} {{ .Values.storageClasses.rwx.name }}{{ end }}{{ if .Values.storageClasses.rwoSingle.enabled }} {{ .Values.storageClasses.rwoSingle.name }}{{ end }}{{ if .Values.storageClasses.default }} (default: {{ .Values.storageClasses.default }}){{ end }}.
+
+helm uninstall leaves the LinstorCluster, the satellite configurations, the
+StorageClasses and the API TLS Secrets, so it never takes volumes with it.
+README.md, "Uninstall", has the order.

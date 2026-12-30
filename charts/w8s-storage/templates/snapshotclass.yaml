@@ -1,0 +1,16 @@
+{{- if and .Values.snapshotClass.enabled (.Capabilities.APIVersions.Has "snapshot.storage.k8s.io/v1/VolumeSnapshotClass") }}
+# LINSTOR snapshots of thin volumes, kept in the same storage pool (no
+# S3 remote). Only when the cluster has the snapshot CRDs.
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: {{ .Values.snapshotClass.name }}
+  labels:
+    {{- include "w8ss.labels" . | nindent 4 }}
+  {{- if .Values.snapshotClass.default }}
+  annotations:
+    snapshot.storage.kubernetes.io/is-default-class: "true"
+  {{- end }}
+driver: linstor.csi.linbit.com
+deletionPolicy: Delete
+{{- end }}

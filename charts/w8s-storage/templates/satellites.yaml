@@ -1,0 +1,117 @@
+{{- $ns := .Release.Namespace }}
+{{- if .Values.talos }}
+# Talos: replaces the satellites' LVM configuration so LVM keeps metadata
+# backups, under /var/etc/lvm (upstream's Talos guide, talos-lvm-config).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: w8s-storage-talos-lvm
+  namespace: {{ $ns }}
+  labels:
+    {{- include "w8ss.labels" . | nindent 4 }}
+  annotations:
+    # The satellites mount it: kept on uninstall with the LinstorCluster.
+    helm.sh/resource-policy: keep
+data:
+  lvm.conf: |
+    backup {
+      backup = 1
+      archive = 1
+    }
+---
+{{- end }}
+# Every satellite: the Talos changes from upstream's Talos guide, host
+# networking and resources. Satellites still run diskless where
+# storage.nodeSelector does not select the node.
+apiVersion: piraeus.io/v1
+kind: LinstorSatelliteConfiguration
+metadata:
+  name: w8s-storage-satellites
+  labels:
+    {{- include "w8ss.labels" . | nindent 4 }}
+  annotations:
+    # Without it a remaining satellite would be rebuilt without the Talos
+    # changes and fail. helm uninstall leaves it; README.md, "Uninstall".
+    helm.sh/resource-policy: keep
+spec:
+  podTemplate:
+    spec:
+      {{- if .Values.satellite.hostNetwork }}
+      hostNetwork: true
+      {{- end }}
+      {{- if .Values.talos }}
+      # DRBD comes from the siderolabs/drbd extension and every module
+      # from the machine config: no module loader. Talos has no systemd,
+      # so no shutdown guard and none of its host paths.
+      initContainers:
+        - name: drbd-shutdown-guard
+          $patch: delete
+        - name: drbd-module-loader
+          $patch: delete
+      {{- end }}
+      containers:
+        {{- range $name, $res := .Values.resources.satellite }}
+        - name: {{ $name }}
+          resources:
+            {{- toYaml $res | nindent 12 }}
+        {{- end }}
+      {{- if .Values.talos }}
+      volumes:
+        - name: run-systemd-system
+          $patch: delete
+        - name: run-drbd-shutdown-guard
+          $patch: delete
+        - name: systemd-bus-socket
+          $patch: delete
+        - name: lib-modules
+          $patch: delete
+        - name: usr-src
+          $patch: delete
+        # /etc is read-only on Talos.
+        - name: etc-lvm
+          hostPath: null
+          configMap:
+            name: w8s-storage-talos-lvm
+        - name: etc-lvm-backup
+          hostPath:
+            path: /var/etc/lvm/backup
+            type: DirectoryOrCreate
+        - name: etc-lvm-archive
+          hostPath:
+            path: /var/etc/lvm/archive
+            type: DirectoryOrCreate
+      {{- end }}
+---
+# The storage pool, on the nodes that hold data.
+apiVersion: piraeus.io/v1
+kind: LinstorSatelliteConfiguration
+metadata:
+  name: w8s-storage-pool
+  labels:
+    {{- include "w8ss.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  {{- with .Values.storage.nodeSelector }}
+  nodeSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  storagePools:
+    - name: {{ .Values.storage.poolName }}
+      {{- if eq .Values.storage.type "lvm-thin" }}
+      # VG linstor_{{ .Values.storage.poolName }}, thin LV {{ .Values.storage.poolName }}.
+      lvmThinPool: {}
+      {{- with .Values.storage.devices }}
+      # Made from these devices on first start if the VG does not exist.
+      source:
+        hostDevices:
+          {{- toYaml . | nindent 10 }}
+      {{- else }}
+      # No devices given: the operator registers the pool once a VG of
+      # that name with that thin LV exists on the node, and waits until then.
+      {{- end }}
+      {{- else }}
+      # Lab only: sparse files on the node's EPHEMERAL partition.
+      fileThinPool:
+        directory: {{ .Values.storage.fileThin.directory }}
+      {{- end }}

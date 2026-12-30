@@ -1,0 +1,51 @@
+{{- if .Values.apiTLS.enabled }}
+{{- /*
+The LINSTOR API's CA and certificates, made once. On every later render
+(upgrade) the Secrets in the cluster are read back with lookup and
+rendered unchanged, so the keys never rotate by accident; they are kept
+on uninstall (helm.sh/resource-policy: keep) so a reinstall still trusts
+the running controller. Nothing here comes from values. The same scheme
+as upstream's openssl how-to (docs/how-to/api-tls.md): one CA, one server
+certificate for linstor-controller, one client certificate shared by all
+LINSTOR clients. Ten years.
+*/ -}}
+{{- $ns := .Release.Namespace }}
+{{- $caS := lookup "v1" "Secret" $ns "w8s-storage-linstor-api-ca" }}
+{{- $apiS := lookup "v1" "Secret" $ns "w8s-storage-linstor-api-tls" }}
+{{- $cliS := lookup "v1" "Secret" $ns "w8s-storage-linstor-client-tls" }}
+{{- $ca := dict }}
+{{- $api := dict }}
+{{- $cli := dict }}
+{{- if and $caS $apiS $cliS }}
+{{- $ca = $caS.data }}
+{{- $api = $apiS.data }}
+{{- $cli = $cliS.data }}
+{{- else if or $caS $apiS $cliS }}
+{{- fail (printf "only some of the LINSTOR API TLS Secrets exist in %s (w8s-storage-linstor-api-ca, -api-tls, -client-tls). Delete the remaining ones so the chart makes a new set, or restore the missing ones" $ns) }}
+{{- else }}
+{{- $caCert := genCA "linstor-api-ca" 3650 }}
+{{- $dns := list "linstor-controller" (printf "linstor-controller.%s" $ns) (printf "linstor-controller.%s.svc" $ns) (printf "linstor-controller.%s.svc.cluster.local" $ns) }}
+{{- $apiCert := genSignedCert "linstor-controller" nil $dns 3650 $caCert }}
+{{- $cliCert := genSignedCert "linstor-client" nil nil 3650 $caCert }}
+{{- $ca = dict "tls.crt" (b64enc $caCert.Cert) "tls.key" (b64enc $caCert.Key) }}
+{{- $api = dict "ca.crt" (b64enc $caCert.Cert) "tls.crt" (b64enc $apiCert.Cert) "tls.key" (b64enc $apiCert.Key) }}
+{{- $cli = dict "ca.crt" (b64enc $caCert.Cert) "tls.crt" (b64enc $cliCert.Cert) "tls.key" (b64enc $cliCert.Key) }}
+{{- end }}
+{{- range $name, $data := dict "w8s-storage-linstor-api-ca" $ca "w8s-storage-linstor-api-tls" $api "w8s-storage-linstor-client-tls" $cli }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "w8ss.labels" $ | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+type: {{ if eq $name "w8s-storage-linstor-api-ca" }}Opaque{{ else }}kubernetes.io/tls{{ end }}
+data:
+  {{- range $k, $val := $data }}
+  {{ $k }}: {{ $val }}
+  {{- end }}
+{{- end }}
+{{- end }}

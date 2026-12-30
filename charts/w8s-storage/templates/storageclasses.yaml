@@ -1,0 +1,46 @@
+{{- $sc := .Values.storageClasses }}
+{{- $pool := .Values.storage.poolName }}
+{{- $classes := list }}
+{{- if $sc.rwo.enabled }}
+{{- $classes = append $classes (dict "name" $sc.rwo.name "replicas" .Values.replicas "what" "Replicated block volumes (ReadWriteOnce).") }}
+{{- end }}
+{{- if $sc.rwx.enabled }}
+{{- $classes = append $classes (dict "name" $sc.rwx.name "replicas" .Values.replicas "rwx" true "what" "ReadWriteMany: claims with accessModes [ReadWriteMany] are served by an NFS-Ganesha export of a replicated volume, failed over by DRBD Reactor. HA needs 2+ replicas and 3+ nodes.") }}
+{{- end }}
+{{- if $sc.rwoSingle.enabled }}
+{{- $classes = append $classes (dict "name" $sc.rwoSingle.name "replicas" 1 "local" true "what" "One copy, on the node of its pod, for workloads that replicate themselves.") }}
+{{- end }}
+{{- range $classes }}
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- include "w8ss.labels" $ | nindent 4 }}
+  annotations:
+    w8s.cloud/description: {{ .what | quote }}
+    {{- if eq .name $sc.default }}
+    storageclass.kubernetes.io/is-default-class: "true"
+    {{- end }}
+    # PVs keep naming their class: kept on uninstall like the cluster.
+    helm.sh/resource-policy: keep
+provisioner: linstor.csi.linbit.com
+reclaimPolicy: {{ $sc.reclaimPolicy }}
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+parameters:
+  linstor.csi.linbit.com/storagePool: {{ $pool | quote }}
+  linstor.csi.linbit.com/autoPlace: {{ .replicas | toString | quote }}
+  csi.storage.k8s.io/fstype: {{ $sc.fsType }}
+  {{- if .rwx }}
+  # DRBD Reactor starts an NFS export only where the resource has quorum;
+  # stated, not left to LINSTOR's auto-quorum (piraeus-operator issue 906).
+  property.linstor.csi.linbit.com/DrbdOptions/Resource/quorum: majority
+  {{- end }}
+  {{- if .local }}
+  # The pod must run where its one replica is: no reads and writes over
+  # the network, and no diskless attachment elsewhere.
+  linstor.csi.linbit.com/allowRemoteVolumeAccess: "false"
+  {{- end }}
+{{- end }}

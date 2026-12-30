@@ -1,0 +1,6 @@
+dependencies:
+- name: piraeus
+  repository: oci://ghcr.io/piraeusdatastore/piraeus-operator
+  version: 2.12.1
+digest: sha256:d9cce85320fdca630318bc63b1bf154a96a956740fb4dd8d97d71c4d7f9a5190
+generated: "2026-12-30T21:46:00.000000000Z"
