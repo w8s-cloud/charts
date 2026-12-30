@@ -152,6 +152,12 @@ with 2 copies.
 
 ## Decisions in this chart, and why
 
+Decided by Daniel on 2026-12-30:
+- Satellites use the host network (`satellite.hostNetwork: true`).
+- `w8s-rwo` is the default class, and `w8s-rwo-1` is off by default.
+- Every node that runs Piraeus holds storage. There is no storage node
+  label (`storage.nodeSelector: {}`).
+
 - **One chart and one release.** The Piraeus docs install the operator
   chart and a separate `linstor-cluster` chart. Here they are one release,
   which needs two things:
