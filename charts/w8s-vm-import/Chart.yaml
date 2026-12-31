@@ -6,5 +6,5 @@ description: >-
   per VM: its disks as DataVolumes, imported once, and a VirtualMachine
   that boots from them. Needs w8s-vm-platform on the cluster.
 type: application
-version: 0.1.0
+version: 0.1.1
 appVersion: "1.66.1"

@@ -28,6 +28,57 @@ What you give up compared with Forklift:
 When a customer needs warm, bulk moves, Forklift belongs in their spike.
 It is installed by them or by us, outside w8s.
 
+## Before you start
+
+**On the cluster**
+
+- `w8s-vm-platform` (KubeVirt and CDI), and a default StorageClass with
+  room for the VM's disks.
+- From w8s: the cluster's agent installed with `capabilities.apps.vms=true`
+  (agent 0.46.14 or later), or the install fails on the VM's kinds.
+
+**What the cluster must reach** (all outbound; nothing comes in)
+
+| Source | From | To | Port |
+|---|---|---|---|
+| vddk | CDI's importer pods | vCenter | 443 |
+| vddk | CDI's importer pods | every ESXi host holding the VM's disks | 902 (VDDK reads the disk from the host, not through vCenter) |
+| vddk | the nodes | the registry holding your VDDK image | 443 |
+| http | CDI's importer pods | the server holding the exported image | 443 |
+
+A NetworkPolicy or egress firewall in front of the namespace has to let
+these through. Copying is as fast as the slowest of them: plan for the
+size of the disks, not of the data on them.
+
+**Where to find each value** (vddk)
+
+| Value | Where |
+|---|---|
+| `vddk.uuid` | The VM's BIOS UUID: PowerCLI `(Get-VM name).ExtensionData.Config.Uuid`, or RVTools' *VM UUID* column. Not the instance UUID. |
+| `vddk.thumbprint` | `openssl s_client -connect <vcenter>:443 </dev/null 2>/dev/null \| openssl x509 -noout -fingerprint -sha1`, the part after `=`. |
+| `disks[].backingFile` | The VM's *Edit settings* → hard disk → *Disk File*, or RVTools' *vDisk* tab, *Path*: `[datastore1] journal/journal.vmdk`. |
+| `disks[].size` | The disk's provisioned size, rounded up to whole Gi. |
+| `firmware` | *Edit settings* → *VM Options* → *Boot Options* → *Firmware*. |
+| `macAddress` | *Edit settings* → network adapter → *MAC Address*, if a licence or DHCP reservation needs it. |
+
+**The vCenter credentials** are a Secret in the VM's namespace, created
+before the install, never a value (values are kept in the deployment's
+record). A read-only role on the VM is enough, plus *Virtual machine →
+Provisioning → Allow disk access* and *Allow read-only disk access*.
+
+```sh
+kubectl -n journal create secret generic vcenter-readonly \
+  --from-literal=accessKeyId='svc-import@vsphere.local' \
+  --from-literal=secretKey='...'
+```
+
+w8s will take these in the deploy form instead and create the Secret
+itself; until it does, this is the one step outside w8s.
+
+`values.schema.json` checks the values before anything is installed: a
+missing disk, a vddk value left empty or a disk without its path or URL
+stops the install with the field named.
+
 ## Steps
 
 1. Install `w8s-vm-platform` on the cluster.
@@ -62,7 +113,7 @@ It is installed by them or by us, outside w8s.
 
    ```sh
    helm install journal oci://oci.w8s.cloud/charts/w8s-vm-import \
-     --version 0.1.0 -n journal -f journal.values.yaml
+     --version 0.1.1 -n journal -f journal.values.yaml
    ```
 
 5. Wait for each DataVolume to reach `Succeeded`, then start the VM:
@@ -97,4 +148,6 @@ release removes the VM, not its disks.
 
 The chart has only been rendered and linted (`helm template`, `helm lint`),
 not installed. The http source will be tested in the w8s demo's *move a VM*
-act. The vddk source needs a real vCenter and has not been tested.
+act. The vddk source needs a real vCenter and has not been tested; nor have
+the vCenter privileges and ports listed above, which follow what CDI and
+Forklift document for VDDK.

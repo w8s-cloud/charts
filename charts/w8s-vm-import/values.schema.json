@@ -1,0 +1,99 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "w8s-vm-import values",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["source", "disks"],
+  "properties": {
+    "global": {"type": "object"},
+    "name": {
+      "type": "string",
+      "description": "The VM's name in Kubernetes. Empty: the release name.",
+      "pattern": "^([a-z0-9]([-a-z0-9]{0,48}[a-z0-9])?)?$"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["http", "vddk"],
+      "description": "http: an exported disk image served over HTTPS. vddk: read straight from vCenter, the VM powered off."
+    },
+    "vddk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Only for source: vddk; every key is then required.",
+      "properties": {
+        "url": {"type": "string", "description": "vCenter's SDK endpoint, https://<vcenter>/sdk.", "pattern": "^(https://.+)?$"},
+        "uuid": {"type": "string", "description": "The VM's BIOS UUID (vSphere config.uuid; RVTools \"VM UUID\")."},
+        "thumbprint": {"type": "string", "description": "SHA-1 fingerprint of vCenter's certificate, AA:BB:...", "pattern": "^(([0-9A-Fa-f]{2}:){19}[0-9A-Fa-f]{2})?$"},
+        "secretName": {"type": "string", "description": "A Secret in this namespace with keys accessKeyId and secretKey (a read-only vCenter account). Never the password itself."},
+        "initImageURL": {"type": "string", "description": "An image with VMware's VDDK, built by you."}
+      }
+    },
+    "disks": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The VM's disks, boot disk first.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "size"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "description": "A short name: root, data, ..."},
+          "size": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti|K|M|G|T)?$", "description": "At least the disk's provisioned size, e.g. 40Gi."},
+          "backingFile": {"type": "string", "description": "vddk: \"[datastore] folder/vm.vmdk\"."},
+          "url": {"type": "string", "pattern": "^https?://", "description": "http: where the exported image is served."}
+        }
+      }
+    },
+    "storageClassName": {"type": "string", "description": "Empty: the cluster's default StorageClass."},
+    "cpu": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"cores": {"type": "integer", "minimum": 1}}
+    },
+    "memory": {"type": "string", "pattern": "^[0-9]+(Mi|Gi|Ti)$", "description": "As in vSphere, e.g. 4Gi."},
+    "firmware": {"type": "string", "enum": ["bios", "efi"]},
+    "diskBus": {"type": "string", "enum": ["sata", "virtio", "scsi"], "description": "sata until virtio drivers are in the guest."},
+    "nicModel": {"type": "string", "enum": ["e1000e", "virtio", "e1000"], "description": "e1000e until virtio drivers are in the guest."},
+    "network": {"type": "string", "minLength": 1, "description": "pod, or the name of a Multus NetworkAttachmentDefinition."},
+    "macAddress": {"type": "string", "pattern": "^(([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})?$"},
+    "runStrategy": {"type": "string", "enum": ["Halted", "Always", "Manual", "RerunOnFailure"]},
+    "ports": {
+      "type": "array",
+      "description": "A Service in front of the VM (network: pod only).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "port"],
+        "properties": {
+          "name": {"type": "string"},
+          "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+          "targetPort": {"type": "integer", "minimum": 1, "maximum": 65535}
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"source": {"const": "vddk"}}},
+      "then": {
+        "required": ["vddk"],
+        "properties": {
+          "vddk": {
+            "properties": {
+              "url": {"minLength": 1},
+              "uuid": {"minLength": 1},
+              "thumbprint": {"minLength": 1},
+              "secretName": {"minLength": 1},
+              "initImageURL": {"minLength": 1}
+            }
+          },
+          "disks": {"items": {"required": ["backingFile"]}}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"source": {"const": "http"}}},
+      "then": {"properties": {"disks": {"items": {"required": ["url"]}}}}
+    }
+  ]
+}
