@@ -234,6 +234,14 @@ rules:
   {{- include "w8s-agent.appRules" (dict "rw" $rw "vms" $caps.apps.vms) | nindent 2 }}
   {{- end }}
   {{- end }}
+  # --- members-only routes (docs/private-routes.md) ----------------
+  # One Envoy Gateway SecurityPolicy per HTTPRoute marked
+  # w8s.cloud/access, in the route's namespace
+  # (crates/w8s-agent/src/route_auth.rs). The agent finds its own by the
+  # w8s.cloud/route-auth label and removes nothing else.
+  - apiGroups: ["gateway.envoyproxy.io"]
+    resources: ["securitypolicies"]
+    verbs: {{ toJson $rw }}
   {{- if not $writeNs }}
   {{- /*
   CI builds (w8s-ci: the registry Deployment and Service, its claim and
@@ -290,6 +298,11 @@ rules:
   - apiGroups: [""]
     resources: ["configmaps"]
     verbs: ["create"]
+  # Members-only routes: the one ReferenceGrant that lets their
+  # SecurityPolicies read the sign-in Secret here (route_auth.rs).
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["referencegrants"]
+    verbs: {{ toJson $rw }}
   {{- if $selfUpgrade }}
   # The upgrade Job (capabilities.selfUpgrade), which runs as the
   # ServiceAccount below, not this one.

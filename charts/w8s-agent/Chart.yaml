@@ -578,7 +578,13 @@ type: application
 # itself.
 # 0.48.7: released with hub chart 0.48.7. No change to the agent chart
 # itself.
-version: 0.48.7
+# 0.48.8: members-only routes (docs/private-routes.md). The agent answers
+# ConfigureRouteAuth and puts an Envoy Gateway SecurityPolicy (the w8s
+# sign-in, the org's groups only) on each HTTPRoute marked
+# w8s.cloud/access, reporting the route ready once the policy is
+# accepted. New RBAC: securitypolicies cluster-wide, referencegrants in
+# the agent's namespace (#1047).
+version: 0.48.8
 # The agent binary's own version. Unchanged here: 0.5.0 is a chart-only
 # change, and the deployed image tag comes from values.yaml's image.tag
 # anyway, not from this field.
